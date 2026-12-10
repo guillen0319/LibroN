@@ -117,6 +117,12 @@ body{
 .cover .hint{position:absolute;bottom:34px;font-size:16px;font-style:italic;color:var(--gold-soft);animation:nudge 2.4s ease-in-out infinite}
 @keyframes nudge{50%{transform:translateX(7px)}}
 
+.page p.fecha{margin:16px 0 0;font-size:15px;font-style:italic;color:#9a6b7c;text-align:center;width:100%;max-width:none}
+.tile .tdate{position:absolute;left:0;right:0;bottom:0;padding:16px 8px 6px;font-size:13px;font-style:italic;color:var(--blush);text-align:left;
+  background:linear-gradient(transparent,rgba(42,15,31,.75));pointer-events:none}
+.tile .play + .tdate{padding-left:10px}
+#lbcap small{display:block;font-size:15px;opacity:.75;margin-top:2px}
+
 /* carta */
 .letter{text-align:left;align-items:stretch}
 .letter p{max-width:none;font-size:clamp(18px,4.4vw,20px)}
@@ -168,7 +174,7 @@ body{
 #gempty{max-width:420px;margin:12vh auto 0;text-align:center;font-size:20px;font-style:italic;line-height:1.5;display:none}
 #gempty.on{display:block}
 #lb{position:fixed;inset:0;z-index:30;display:none;flex-direction:column;align-items:center;justify-content:center;
-  background:rgba(20,6,14,.95);padding:calc(56px + env(safe-area-inset-top,0px)) 12px calc(70px + env(safe-area-inset-bottom,0px))}
+  background:rgba(20,6,14,.95);padding:calc(56px + env(safe-area-inset-top,0px)) 12px calc(86px + env(safe-area-inset-bottom,0px))}
 #lb.open{display:flex}
 #lbbody{flex:1;min-height:0;width:100%;display:flex;align-items:center;justify-content:center}
 #lbbody img,#lbbody video{max-width:100%;max-height:100%;border-radius:8px;box-shadow:0 20px 50px rgba(0,0,0,.6)}
@@ -453,12 +459,30 @@ const count = document.getElementById('count');
 const book = document.getElementById('book');
 let cur = 0, busy = false;
 
+/* ---------- Fechas ---------- */
+/* Fecha que se muestra en las páginas que no tienen su propia fecha "creada".
+   Cuando agregues una página nueva, ponle:  creada:"2026-12-10"
+   Y si luego la modificas, agrega:           editada:"2027-01-05"          */
+const FECHA_BASE = "2026-10-13";
+function fmtFecha(v){
+  if(!v) return '';
+  let d;
+  if(/^\d{4}-\d{2}-\d{2}$/.test(v)){ const [y,m,dd]=v.split('-').map(Number); d=new Date(y,m-1,dd); }
+  else d=new Date(v);
+  if(isNaN(d)) return '';
+  return d.toLocaleDateString('es-CO',{day:'numeric',month:'long',year:'numeric'});
+}
+function fechaPagina(p){
+  const c = fmtFecha(p.creada || FECHA_BASE), e = fmtFecha(p.editada);
+  return `<p class="fecha">Página creada el ${c}${e && e!==c ? ` · actualizada el ${e}` : ''}</p>`;
+}
+
 const els = PAGES.map((p,i)=>{
   const d = document.createElement('article');
   d.className = 'page' + (p.cover?' cover':'') + (p.letter?' letter':'');
   d.setAttribute('aria-label', p.title || 'Portada');
   d.innerHTML = p.cover ? p.html :
-    `<div class="scroll">${ICONS[p.icon]||''}<h2>${p.title}</h2>${RULE}${p.html}</div>`;
+    `<div class="scroll">${ICONS[p.icon]||''}<h2>${p.title}</h2>${RULE}${p.html}${fechaPagina(p)}</div>`;
   stage.appendChild(d);
   return d;
 });
@@ -537,7 +561,7 @@ document.addEventListener('visibilitychange',()=>{ if(document.hidden && !song.p
 /* Edita aquí los textos. Si algún día haces OTRO cambio y quieres que vuelva a salir,
    solo cambia el "id" (por ejemplo a "cambio-2"). */
 const AVISO = {
-  id: "cambio-2",
+  id: "cambio-3",
   titulo: "Se hizo un cambio ✨",
   texto: "Hay cosas nuevas en el libro. ¿Ya las encontraste?",
   si: "Ya la encontré 💗",
@@ -590,12 +614,20 @@ async function listMedia(){
 }
 
 const PLAY = '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M7 4.500v15l13-7.500z"/></svg>';
+/* fechas.json lo genera solo GitHub (ver .github/workflows/fechas.yml) con la fecha en que subiste cada archivo */
+async function cargarFechas(){
+  try{
+    const r = await fetch('fechas.json', {cache:'no-store'});
+    if(!r.ok) throw new Error('sin fechas');
+    return await r.json();
+  }catch(e){ return {}; }
+}
 async function openGallery(){
   lock.classList.add('gone');
   gal.classList.add('show');
   petalBoost = 90;
-  const names = await listMedia();
-  items = names.map(n=>({ src:`${MEDIA_FOLDER}/${encodeURIComponent(n)}`, type:mType(n), cap:nice(n) }));
+  const [names, fechas] = await Promise.all([listMedia(), cargarFechas()]);
+  items = names.map(n=>({ src:`${MEDIA_FOLDER}/${encodeURIComponent(n)}`, type:mType(n), cap:nice(n), fecha:fmtFecha(fechas[n]) }));
   gempty.classList.toggle('on', items.length===0);
   items.forEach((it,i)=>{
     const b = document.createElement('button');
@@ -604,6 +636,7 @@ async function openGallery(){
     b.innerHTML = it.type==='video'
       ? `<video src="${it.src}#t=0.1" muted playsinline preload="metadata"></video><div class="play"><span>${PLAY}</span></div>`
       : `<img src="${it.src}" alt="${it.cap}" loading="lazy" decoding="async">`;
+    if(it.fecha) b.insertAdjacentHTML('beforeend', `<span class="tdate">Subida el ${it.fecha}</span>`);
     b.addEventListener('click',()=>showLb(i));
     grid.appendChild(b);
   });
@@ -620,6 +653,7 @@ function showLb(i){
   else el.alt = it.cap;
   lbbody.appendChild(el);
   lbcap.textContent = it.cap;
+  if(it.fecha){ const s = document.createElement('small'); s.textContent = `Subida el ${it.fecha}`; lbcap.appendChild(s); }
   lb.classList.add('open');
   const multi = items.length>1;
   document.getElementById('lbp').style.display = document.getElementById('lbn').style.display = multi?'grid':'none';
