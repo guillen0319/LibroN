@@ -1,0 +1,44 @@
+name: Fechas de recuerdos
+
+on:
+  push:
+    paths:
+      - 'media/**'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  fechas:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Generar fechas.json
+        run: |
+          python3 - <<'PY'
+          import json, os, subprocess
+          out = {}
+          for n in sorted(os.listdir('media')):
+              path = f'media/{n}'
+              if not os.path.isfile(path):
+                  continue
+              r = subprocess.run(
+                  ['git', 'log', '--diff-filter=A', '--follow', '--format=%aI', '--', path],
+                  capture_output=True, text=True)
+              fechas = [l for l in r.stdout.splitlines() if l.strip()]
+              if fechas:
+                  out[n] = fechas[-1]
+          with open('fechas.json', 'w', encoding='utf-8') as f:
+              json.dump(out, f, ensure_ascii=False, indent=2)
+          PY
+
+      - name: Guardar cambios
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add fechas.json
+          git diff --cached --quiet || (git commit -m "Actualizar fechas de recuerdos" && git push)
